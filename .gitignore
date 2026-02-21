@@ -1,0 +1,10 @@
+# Ignore local logs and secrets
+logs/
+.DS_Store
+
+# Ignore your personal ESPHome configurations (which contain API encryption keys and Wi-Fi credentials)
+ESP32/config/
+*.yaml.disabled
+.esphome/
+
+# If you ever add generic configuration examples, place them in an examples/ directory instead

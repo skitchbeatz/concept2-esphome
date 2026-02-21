@@ -1,0 +1,292 @@
+# =============================================================================
+# Concept2 PM5 — Proprietary BLE Protocol Package
+# =============================================================================
+# Uses the C2 multiplexed characteristic (0x0080) which delivers data from
+# characteristics 0x31–0x3A with a 1-byte prefix identifying the source.
+# This gives a single low-overhead stream of rich rowing/skiing/biking metrics.
+
+substitutions:
+  # Users should provide these in their main yaml when importing this package:
+  # c2_mac: "EE:40:42:FC:96:C8"
+  # c2_name: "Rower"
+  # c2_id: "rower"
+
+  # Default icon if none provided
+  c2_icon_device: "mdi:rowing"
+
+ble_client:
+  - mac_address: ${c2_mac}
+    id: ble_client_${c2_id}
+    on_connect:
+      then:
+        - logger.log: "Connected to Concept2 PM5 (${c2_name})"
+    on_disconnect:
+      then:
+        - logger.log: "Disconnected from Concept2 PM5 (${c2_name})"
+        - lambda: |-
+            // Zero out live sensors on disconnect so HA doesn't show stale data
+            id(${c2_id}_elapsed_time).publish_state(NAN);
+            id(${c2_id}_distance).publish_state(NAN);
+            id(${c2_id}_stroke_rate).publish_state(NAN);
+            id(${c2_id}_pace_500m).publish_state(NAN);
+            id(${c2_id}_avg_pace_500m).publish_state(NAN);
+            id(${c2_id}_power).publish_state(NAN);
+            id(${c2_id}_speed).publish_state(NAN);
+            id(${c2_id}_drag_factor).publish_state(NAN);
+            id(${c2_id}_heart_rate).publish_state(NAN);
+            id(${c2_id}_avg_power).publish_state(NAN);
+            id(${c2_id}_total_calories).publish_state(NAN);
+            id(${c2_id}_stroke_count).publish_state(NAN);
+            id(${c2_id}_drive_length).publish_state(NAN);
+            id(${c2_id}_drive_time).publish_state(NAN);
+            id(${c2_id}_peak_drive_force).publish_state(NAN);
+            id(${c2_id}_work_per_stroke).publish_state(NAN);
+            id(${c2_id}_workout_state).publish_state("Disconnected");
+            id(${c2_id}_rowing_state).publish_state("Disconnected");
+            id(${c2_id}_active).publish_state(false);
+
+sensor:
+  # ---- Tier 1: Essential live metrics ----
+  - platform: template
+    id: ${c2_id}_elapsed_time
+    name: "${c2_name} Elapsed Time"
+    unit_of_measurement: "s"
+    icon: "mdi:timer-outline"
+    accuracy_decimals: 1
+
+  - platform: template
+    id: ${c2_id}_distance
+    name: "${c2_name} Distance"
+    unit_of_measurement: "m"
+    icon: "mdi:map-marker-distance"
+    accuracy_decimals: 1
+
+  - platform: template
+    id: ${c2_id}_stroke_rate
+    name: "${c2_name} Stroke Rate"
+    unit_of_measurement: "spm"
+    icon: "mdi:sync"
+    accuracy_decimals: 0
+
+  - platform: template
+    id: ${c2_id}_pace_500m
+    name: "${c2_name} Pace /500m"
+    unit_of_measurement: "s"
+    icon: "mdi:run-fast"
+    accuracy_decimals: 1
+
+  - platform: template
+    id: ${c2_id}_avg_pace_500m
+    name: "${c2_name} Avg Pace /500m"
+    unit_of_measurement: "s"
+    icon: "mdi:run"
+    accuracy_decimals: 1
+
+  - platform: template
+    id: ${c2_id}_power
+    name: "${c2_name} Power"
+    unit_of_measurement: "W"
+    icon: "mdi:flash"
+    accuracy_decimals: 0
+
+  - platform: template
+    id: ${c2_id}_speed
+    name: "${c2_name} Speed"
+    unit_of_measurement: "m/s"
+    icon: "mdi:speedometer"
+    accuracy_decimals: 2
+
+  - platform: template
+    id: ${c2_id}_drag_factor
+    name: "${c2_name} Drag Factor"
+    icon: "mdi:fan"
+    accuracy_decimals: 0
+
+  - platform: template
+    id: ${c2_id}_heart_rate
+    name: "${c2_name} Heart Rate"
+    unit_of_measurement: "bpm"
+    icon: "mdi:heart-pulse"
+    accuracy_decimals: 0
+
+  # ---- Tier 2: Session aggregates ----
+  - platform: template
+    id: ${c2_id}_avg_power
+    name: "${c2_name} Avg Power"
+    unit_of_measurement: "W"
+    icon: "mdi:flash-outline"
+    accuracy_decimals: 0
+
+  - platform: template
+    id: ${c2_id}_total_calories
+    name: "${c2_name} Total Calories"
+    unit_of_measurement: "cal"
+    icon: "mdi:fire"
+    accuracy_decimals: 0
+
+  # ---- Tier 3: Biomechanics ----
+  - platform: template
+    id: ${c2_id}_stroke_count
+    name: "${c2_name} Stroke Count"
+    icon: "mdi:counter"
+    accuracy_decimals: 0
+
+  - platform: template
+    id: ${c2_id}_drive_length
+    name: "${c2_name} Drive Length"
+    unit_of_measurement: "m"
+    icon: "mdi:arrow-expand-horizontal"
+    accuracy_decimals: 2
+
+  - platform: template
+    id: ${c2_id}_drive_time
+    name: "${c2_name} Drive Time"
+    unit_of_measurement: "s"
+    icon: "mdi:timer"
+    accuracy_decimals: 2
+
+  - platform: template
+    id: ${c2_id}_peak_drive_force
+    name: "${c2_name} Peak Drive Force"
+    unit_of_measurement: "lbf"
+    icon: "mdi:weight-lifter"
+    accuracy_decimals: 1
+
+  - platform: template
+    id: ${c2_id}_work_per_stroke
+    name: "${c2_name} Work per Stroke"
+    unit_of_measurement: "J"
+    icon: "mdi:lightning-bolt"
+    accuracy_decimals: 1
+
+  # ---- Multiplexed Parser ----
+  - platform: ble_client
+    type: characteristic
+    ble_client_id: ble_client_${c2_id}
+    service_uuid: "CE060030-43E5-11E4-916C-0800200C9A66"
+    characteristic_uuid: "CE060080-43E5-11E4-916C-0800200C9A66"
+    notify: true
+    update_interval: never
+    name: "${c2_name} Mux Parser"
+    internal: true
+    accuracy_decimals: 0
+    lambda: |-
+      #define U16_LE(b, off) ((uint16_t)((b)[(off)] | ((b)[(off)+1] << 8)))
+      #define U24_LE(b, off) ((uint32_t)((b)[(off)] | ((b)[(off)+1] << 8) | ((b)[(off)+2] << 16)))
+
+      const auto &d = x;
+      if (d.size() < 3) return NAN;
+
+      uint8_t char_id = d[0];
+      const uint8_t *b = &d[1];
+      int len = d.size() - 1;
+
+      switch (char_id) {
+        case 0x31: {
+          if (len < 19) break;
+          float elapsed_s   = U24_LE(b, 0) / 100.0f;
+          float distance_m  = U24_LE(b, 3) / 10.0f;
+          uint8_t workout_state_raw = b[8];
+          uint8_t rowing_state_raw  = b[9];
+          uint8_t drag = b[18];
+
+          id(${c2_id}_elapsed_time).publish_state(elapsed_s);
+          id(${c2_id}_distance).publish_state(distance_m);
+          id(${c2_id}_drag_factor).publish_state(drag);
+
+          const char* ws_str = "Unknown";
+          switch (workout_state_raw) {
+            case 0:  ws_str = "Wait to begin"; break;
+            case 1:  ws_str = "Workout row"; break;
+            case 2:  ws_str = "Countdown pause"; break;
+            case 3:  ws_str = "Interval rest"; break;
+            case 4:  ws_str = "Interval work (time)"; break;
+            case 5:  ws_str = "Interval work (distance)"; break;
+            case 10: ws_str = "Workout end"; break;
+            case 11: ws_str = "Terminate"; break;
+            case 12: ws_str = "Logged"; break;
+            case 13: ws_str = "Rearm"; break;
+          }
+          id(${c2_id}_workout_state).publish_state(ws_str);
+
+          bool rowing_active = (rowing_state_raw == 1);
+          id(${c2_id}_rowing_state).publish_state(rowing_active ? "Active" : "Inactive");
+          id(${c2_id}_active).publish_state(rowing_active);
+          break;
+        }
+
+        case 0x32: {
+          if (len < 17) break; 
+          float speed_m_s       = U16_LE(b, 3) / 1000.0f;
+          uint8_t stroke_rate   = b[5];
+          uint8_t hr_raw        = b[6];
+          float cur_pace_500m   = U16_LE(b, 7) / 100.0f;
+          float avg_pace_500m   = U16_LE(b, 9) / 100.0f;
+
+          id(${c2_id}_stroke_rate).publish_state(stroke_rate);
+          id(${c2_id}_speed).publish_state(speed_m_s);
+          id(${c2_id}_pace_500m).publish_state(cur_pace_500m);
+          id(${c2_id}_avg_pace_500m).publish_state(avg_pace_500m);
+
+          if (hr_raw > 0 && hr_raw < 255) id(${c2_id}_heart_rate).publish_state(hr_raw);
+          if (len >= 19) id(${c2_id}_power).publish_state(U16_LE(b, 16));
+          break;
+        }
+
+        case 0x33: {
+          if (len < 18) break;
+          uint16_t total_cal;
+          if (len >= 20) {
+            id(${c2_id}_avg_power).publish_state(U16_LE(b, 4));
+            total_cal = U16_LE(b, 6);
+          } else {
+            total_cal = U16_LE(b, 4);
+            id(${c2_id}_avg_power).publish_state(U16_LE(b, 8));
+          }
+          id(${c2_id}_total_calories).publish_state(total_cal);
+          break;
+        }
+
+        case 0x35: {
+          if (len < 18) break;
+          id(${c2_id}_drive_length).publish_state(b[6] / 100.0f);
+          id(${c2_id}_drive_time).publish_state(b[7] / 100.0f);
+          id(${c2_id}_peak_drive_force).publish_state(U16_LE(b, 12) / 10.0f);
+
+          if (len >= 20) {
+            id(${c2_id}_work_per_stroke).publish_state(U16_LE(b, 16) / 10.0f);
+            id(${c2_id}_stroke_count).publish_state(U16_LE(b, 18));
+          } else {
+            id(${c2_id}_stroke_count).publish_state(U16_LE(b, 16));
+          }
+          break;
+        }
+
+        case 0x36: {
+          if (len < 17) break;
+          id(${c2_id}_work_per_stroke).publish_state(U16_LE(b, 6) / 10.0f);
+          break;
+        }
+
+        default:
+          ESP_LOGD("c2_mux_${c2_id}", "Unhandled mux char 0x%02X", char_id);
+          break;
+      }
+      return (float)char_id;
+
+text_sensor:
+  - platform: template
+    id: ${c2_id}_workout_state
+    name: "${c2_name} Workout State"
+    icon: "mdi:state-machine"
+
+  - platform: template
+    id: ${c2_id}_rowing_state
+    name: "${c2_name} Rowing State"
+    icon: "${c2_icon_device}"
+
+binary_sensor:
+  - platform: template
+    id: ${c2_id}_active
+    name: "${c2_name} Active"
+    icon: "${c2_icon_device}"
