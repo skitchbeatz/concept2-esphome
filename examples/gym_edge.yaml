@@ -1,0 +1,110 @@
+esphome:
+  name: concept2-gym-edge
+  friendly_name: Concept2 Gym Edge Controller
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+
+api:
+
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: "your-wifi-ssid"
+  password: "your-wifi-password"
+
+# For end-user configs, use:
+# external_components:
+#   - source: github://skitchbeatz/concept2-esphome@main
+#     components: [concept2_pm5]
+external_components:
+  - source:
+      type: local
+      path: ../components
+    components: [concept2_pm5]
+
+esp32_ble_tracker:
+
+ble_client:
+  - mac_address: "EE:40:42:FC:96:C8"
+    id: pm5_ble
+
+# Local PWM gym fan (e.g., MOSFET driver or 4-pin PC fan on GPIO18)
+output:
+  - platform: ledc
+    pin: GPIO18
+    id: gym_fan_pwm
+    frequency: 25000 Hz
+
+fan:
+  - platform: speed
+    output: gym_fan_pwm
+    id: gym_fan
+    name: "Gym Fan"
+
+# Local NeoPixel / WS2812 power-zone bar on GPIO19
+light:
+  - platform: esp32_rmt_led_strip
+    pin: GPIO19
+    num_leds: 16
+    chipset: ws2812
+    channel_colors: GRB
+    id: zone_strip
+    name: "Rowing Power Zone Strip"
+
+concept2_pm5:
+  id: row_erg
+  ble_client_id: pm5_ble
+
+# React locally in <20 ms with zero Home Assistant round-trip latency!
+sensor:
+  - platform: concept2_pm5
+    concept2_pm5_id: row_erg
+    power:
+      name: "RowErg Power"
+      on_value:
+        then:
+          - lambda: |-
+              if (std::isnan(x) || x < 20.0f) {
+                auto fan_call = id(gym_fan).turn_off();
+                fan_call.perform();
+                auto led_call = id(zone_strip).turn_off();
+                led_call.perform();
+                return;
+              }
+              // Linearly ramp fan speed 25% -> 100% between 50W and 250W
+              int speed_pct = static_cast<int>((x - 50.0f) / 200.0f * 75.0f + 25.0f);
+              if (speed_pct < 25) speed_pct = 25;
+              if (speed_pct > 100) speed_pct = 100;
+              auto fan_call = id(gym_fan).turn_on();
+              fan_call.set_speed(speed_pct);
+              fan_call.perform();
+
+              // Color-code power zone on the LED strip
+              auto led_call = id(zone_strip).turn_on();
+              led_call.set_brightness(0.6f);
+              if (x < 120.0f) {
+                led_call.set_rgb(0.1f, 0.5f, 1.0f);  // Zone 1/2: Blue
+              } else if (x < 200.0f) {
+                led_call.set_rgb(0.1f, 1.0f, 0.2f);  // Zone 3: Green
+              } else if (x < 280.0f) {
+                led_call.set_rgb(1.0f, 0.6f, 0.0f);  // Zone 4: Amber
+              } else {
+                led_call.set_rgb(1.0f, 0.1f, 0.1f);  // Zone 5: Red
+              }
+              led_call.perform();
+
+binary_sensor:
+  - platform: concept2_pm5
+    concept2_pm5_id: row_erg
+    active:
+      name: "RowErg Active"
+      on_release:
+        then:
+          - fan.turn_off: gym_fan
+          - light.turn_off: zone_strip

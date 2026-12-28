@@ -1,0 +1,191 @@
+esphome:
+  name: concept2-pm5-basic
+  friendly_name: Concept2 PM5
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+
+api:
+
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: "your-wifi-ssid"
+  password: "your-wifi-password"
+
+# For end-user configs, use:
+# external_components:
+#   - source: github://skitchbeatz/concept2-esphome@main
+#     components: [concept2_pm5]
+external_components:
+  - source:
+      type: local
+      path: ../components
+    components: [concept2_pm5]
+
+time:
+  - platform: homeassistant
+    id: ha_time
+
+esp32_ble_tracker:
+
+ble_client:
+  - mac_address: "EE:40:42:FC:96:C8"
+    id: pm5_ble
+
+switch:
+  - platform: ble_client
+    ble_client_id: pm5_ble
+    name: "RowErg BLE Connection"
+    icon: "mdi:bluetooth-connect"
+
+concept2_pm5:
+  id: row_erg
+  ble_client_id: pm5_ble
+  time_id: ha_time
+  sync_time: true
+  direct_characteristics: true
+  clear_on_disconnect: true
+  idle_disconnect_timeout: 15min
+  idle_cooldown: 90s
+  battery_poll_interval: 60s
+  odometer_poll_interval: 300s
+  hrm_poll_interval: 30s
+
+binary_sensor:
+  - platform: concept2_pm5
+    concept2_pm5_id: row_erg
+    connected:
+      name: "RowErg Connected"
+    active:
+      name: "RowErg Active"
+
+sensor:
+  - platform: concept2_pm5
+    concept2_pm5_id: row_erg
+    # Live status
+    elapsed_time:
+      name: "RowErg Elapsed Time"
+    distance:
+      name: "RowErg Distance"
+    drag_factor:
+      name: "RowErg Drag Factor"
+    speed:
+      name: "RowErg Speed"
+    stroke_rate:
+      name: "RowErg Stroke Rate"
+    heart_rate:
+      name: "RowErg Heart Rate"
+    pace_500m:
+      name: "RowErg Pace 500m"
+    avg_pace_500m:
+      name: "RowErg Avg Pace 500m"
+    # Power & calories
+    power:
+      name: "RowErg Power"
+    avg_power:
+      name: "RowErg Avg Power"
+    split_avg_power:
+      name: "RowErg Split Avg Power"
+    total_calories:
+      name: "RowErg Total Calories"
+    calories_per_hour:
+      name: "RowErg Calories per Hour"
+    # Biomechanics
+    stroke_count:
+      name: "RowErg Stroke Count"
+    drive_length:
+      name: "RowErg Drive Length"
+    drive_time:
+      name: "RowErg Drive Time"
+    recovery_time:
+      name: "RowErg Recovery Time"
+    stroke_distance:
+      name: "RowErg Stroke Distance"
+    peak_drive_force:
+      name: "RowErg Peak Drive Force"
+    avg_drive_force:
+      name: "RowErg Avg Drive Force"
+    force_ratio:
+      name: "RowErg Force Ratio"
+    work_per_stroke:
+      name: "RowErg Work per Stroke"
+    projected_work_time:
+      name: "RowErg Projected Work Time"
+    projected_work_distance:
+      name: "RowErg Projected Work Distance"
+    # End-of-workout summary
+    eow_elapsed_time:
+      name: "RowErg EOW Elapsed Time"
+    eow_distance:
+      name: "RowErg EOW Distance"
+    eow_avg_pace_500m:
+      name: "RowErg EOW Avg Pace 500m"
+    eow_avg_power:
+      name: "RowErg EOW Avg Power"
+    eow_total_calories:
+      name: "RowErg EOW Total Calories"
+    eow_avg_drag_factor:
+      name: "RowErg EOW Avg Drag Factor"
+    # Diagnostics (CSAFE)
+    battery_level:
+      name: "RowErg Battery Level"
+    odometer:
+      name: "RowErg Lifetime Meters"
+    hrm_manufacturer_id:
+      name: "RowErg HRM Manufacturer ID"
+    hrm_belt_id:
+      name: "RowErg HRM Belt ID"
+
+text_sensor:
+  - platform: concept2_pm5
+    concept2_pm5_id: row_erg
+    workout_state:
+      name: "RowErg Workout State"
+    rowing_state:
+      name: "RowErg Rowing State"
+    stroke_state:
+      name: "RowErg Stroke State"
+    workout_type:
+      name: "RowErg Workout Type"
+    erg_machine_type:
+      name: "RowErg Machine Type"
+    pace_formatted:
+      name: "RowErg Pace 500m Formatted"
+    avg_pace_formatted:
+      name: "RowErg Avg Pace 500m Formatted"
+    eow_workout_type:
+      name: "RowErg EOW Workout Type"
+    eow_avg_pace_formatted:
+      name: "RowErg EOW Avg Pace 500m Formatted"
+    hrm_device_type:
+      name: "RowErg HRM Device Type"
+    model_number:
+      name: "RowErg Model"
+    serial_number:
+      name: "RowErg Serial Number"
+    hardware_revision:
+      name: "RowErg Hardware Revision"
+    firmware_revision:
+      name: "RowErg Firmware Revision"
+
+button:
+  - platform: concept2_pm5
+    concept2_pm5_id: row_erg
+    terminate_workout:
+      name: "RowErg Terminate Workout"
+    sync_time:
+      name: "RowErg Sync Clock"
+    start_just_row:
+      name: "RowErg Start Just Row"
+    start_2000m:
+      name: "RowErg Start 2000m"
+    start_5000m:
+      name: "RowErg Start 5000m"
+    start_30min:
+      name: "RowErg Start 30min"
