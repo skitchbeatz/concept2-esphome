@@ -1,0 +1,150 @@
+esphome:
+  name: concept2-multi-erg
+  friendly_name: Concept2 Multi-Erg Hub
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+
+api:
+
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: "your-wifi-ssid"
+  password: "your-wifi-password"
+
+# For end-user configs, use:
+# external_components:
+#   - source: github://skitchbeatz/concept2-esphome@main
+#     components: [concept2_pm5]
+external_components:
+  - source:
+      type: local
+      path: ../components
+    components: [concept2_pm5]
+
+time:
+  - platform: homeassistant
+    id: ha_time
+
+esp32_ble_tracker:
+
+ble_client:
+  - mac_address: "EE:40:42:FC:96:01"
+    id: pm5_row
+  - mac_address: "EE:40:42:FC:96:02"
+    id: pm5_ski
+  - mac_address: "EE:40:42:FC:96:03"
+    id: pm5_bike
+
+switch:
+  - platform: concept2_pm5
+    concept2_pm5_id: row_erg
+    ble_connection:
+      name: "RowErg BLE Connection"
+  - platform: concept2_pm5
+    concept2_pm5_id: ski_erg
+    ble_connection:
+      name: "SkiErg BLE Connection"
+  - platform: concept2_pm5
+    concept2_pm5_id: bike_erg
+    ble_connection:
+      name: "BikeErg BLE Connection"
+
+# Use `direct_characteristics: false` on multi-erg nodes to conserve BLE notify handles.
+concept2_pm5:
+  - id: row_erg
+    ble_client_id: pm5_row
+    time_id: ha_time
+    direct_characteristics: false
+  - id: ski_erg
+    ble_client_id: pm5_ski
+    time_id: ha_time
+    direct_characteristics: false
+  - id: bike_erg
+    ble_client_id: pm5_bike
+    time_id: ha_time
+    direct_characteristics: false
+
+binary_sensor:
+  - platform: concept2_pm5
+    concept2_pm5_id: row_erg
+    connected:
+      name: "RowErg Connected"
+    active:
+      name: "RowErg Active"
+  - platform: concept2_pm5
+    concept2_pm5_id: ski_erg
+    connected:
+      name: "SkiErg Connected"
+    active:
+      name: "SkiErg Active"
+  - platform: concept2_pm5
+    concept2_pm5_id: bike_erg
+    connected:
+      name: "BikeErg Connected"
+    active:
+      name: "BikeErg Active"
+
+sensor:
+  - platform: concept2_pm5
+    concept2_pm5_id: row_erg
+    distance:
+      name: "RowErg Distance"
+    power:
+      name: "RowErg Power"
+    stroke_rate:
+      name: "RowErg Stroke Rate"
+    battery_level:
+      name: "RowErg Battery"
+    odometer:
+      name: "RowErg Lifetime Meters"
+  - platform: concept2_pm5
+    concept2_pm5_id: ski_erg
+    distance:
+      name: "SkiErg Distance"
+    power:
+      name: "SkiErg Power"
+    stroke_rate:
+      name: "SkiErg Stroke Rate"
+    battery_level:
+      name: "SkiErg Battery"
+    odometer:
+      name: "SkiErg Lifetime Meters"
+  - platform: concept2_pm5
+    concept2_pm5_id: bike_erg
+    distance:
+      name: "BikeErg Distance"
+    power:
+      name: "BikeErg Power"
+    stroke_rate:
+      name: "BikeErg Cadence"
+    battery_level:
+      name: "BikeErg Battery"
+    odometer:
+      name: "BikeErg Lifetime Meters"
+
+text_sensor:
+  - platform: concept2_pm5
+    concept2_pm5_id: row_erg
+    erg_machine_type:
+      name: "RowErg Machine Type"
+    pace_formatted:
+      name: "RowErg Pace"
+  - platform: concept2_pm5
+    concept2_pm5_id: ski_erg
+    erg_machine_type:
+      name: "SkiErg Machine Type"
+    pace_formatted:
+      name: "SkiErg Pace"
+  - platform: concept2_pm5
+    concept2_pm5_id: bike_erg
+    erg_machine_type:
+      name: "BikeErg Machine Type"
+    pace_formatted:
+      name: "BikeErg Pace"

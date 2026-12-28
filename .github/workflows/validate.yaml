@@ -1,0 +1,36 @@
+name: Validate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  protocol-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and run PM5 protocol unit tests
+        run: |
+          g++ -std=c++20 -Wall -Wextra -Werror \
+            -Icomponents/concept2_pm5 \
+            components/concept2_pm5/pm5_protocol.cpp \
+            tests/test_protocol.cpp \
+            -o tests/test_protocol
+          ./tests/test_protocol
+
+  esphome-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install ESPHome
+        run: pip install --upgrade esphome
+      - name: Validate example configurations
+        run: |
+          esphome config examples/basic.yaml
+          esphome config examples/multi_erg.yaml
+          esphome config examples/gym_edge.yaml
+          esphome config examples/package_ci.yaml

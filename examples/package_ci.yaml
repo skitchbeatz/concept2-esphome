@@ -1,0 +1,37 @@
+esphome:
+  name: concept2-package-ci
+  friendly_name: Concept2 Package CI
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+
+api:
+
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: "your-wifi-ssid"
+  password: "your-wifi-password"
+
+esp32_ble_tracker:
+
+packages:
+  row_erg: !include
+    file: ../components/concept2_pm5.yaml
+    vars:
+      c2_mac: "EE:40:42:FC:96:C8"
+      c2_name: "RowErg"
+      c2_id: "row_erg"
+      c2_icon_device: "mdi:rowing"
+  ski_erg: !include
+    file: ../components/concept2_pm5.yaml
+    vars:
+      c2_mac: "EE:40:42:FC:96:C9"
+      c2_name: "SkiErg"
+      c2_id: "ski_erg"
+      c2_icon_device: "mdi:ski"
