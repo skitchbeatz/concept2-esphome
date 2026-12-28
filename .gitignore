@@ -9,3 +9,7 @@ ESP32/config/
 
 # Ignore compiled test binaries
 tests/test_protocol
+
+# Python bytecode
+__pycache__/
+*.pyc
