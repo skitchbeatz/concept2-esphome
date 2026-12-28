@@ -12,6 +12,8 @@ CONF_CONCEPT2_PM5_ID = "concept2_pm5_id"
 CONF_DIRECT_CHARACTERISTICS = "direct_characteristics"
 CONF_CLEAR_ON_DISCONNECT = "clear_on_disconnect"
 CONF_SYNC_TIME = "sync_time"
+CONF_PERSISTENT_CONNECTION = "persistent_connection"
+CONF_IDLE_TERMINATE_TIMEOUT = "idle_terminate_timeout"
 CONF_IDLE_DISCONNECT_TIMEOUT = "idle_disconnect_timeout"
 CONF_IDLE_COOLDOWN = "idle_cooldown"
 CONF_BATTERY_POLL_INTERVAL = "battery_poll_interval"
@@ -37,6 +39,10 @@ CONFIG_SCHEMA = (
             cv.Optional(CONF_SYNC_TIME, default=True): cv.boolean,
             cv.Optional(CONF_DIRECT_CHARACTERISTICS, default=True): cv.boolean,
             cv.Optional(CONF_CLEAR_ON_DISCONNECT, default=True): cv.boolean,
+            cv.Optional(CONF_PERSISTENT_CONNECTION, default=False): cv.boolean,
+            cv.Optional(
+                CONF_IDLE_TERMINATE_TIMEOUT, default="15min"
+            ): cv.positive_time_period_milliseconds,
             cv.Optional(
                 CONF_IDLE_DISCONNECT_TIMEOUT, default="15min"
             ): cv.positive_time_period_milliseconds,
@@ -67,6 +73,8 @@ async def to_code(config: ConfigType) -> None:
     cg.add(var.set_direct_characteristics(config[CONF_DIRECT_CHARACTERISTICS]))
     cg.add(var.set_clear_on_disconnect(config[CONF_CLEAR_ON_DISCONNECT]))
     cg.add(var.set_sync_time_enabled(config[CONF_SYNC_TIME]))
+    cg.add(var.set_persistent_connection(config[CONF_PERSISTENT_CONNECTION]))
+    cg.add(var.set_idle_terminate_timeout(config[CONF_IDLE_TERMINATE_TIMEOUT]))
     cg.add(var.set_idle_disconnect_timeout(config[CONF_IDLE_DISCONNECT_TIMEOUT]))
     cg.add(var.set_idle_cooldown(config[CONF_IDLE_COOLDOWN]))
     cg.add(var.set_battery_poll_interval(config[CONF_BATTERY_POLL_INTERVAL]))

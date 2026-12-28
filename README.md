@@ -40,6 +40,8 @@ switch:
     concept2_pm5_id: row_erg
     ble_connection:
       name: "RowErg BLE Connection"
+    persistent_connection:
+      name: "RowErg Persistent Connection"
 
 concept2_pm5:
   id: row_erg
@@ -48,7 +50,9 @@ concept2_pm5:
   sync_time: true
   direct_characteristics: true   # Subscribes to 0x33/0x35/0x39/0x3A to avoid 0x0080 truncation
   clear_on_disconnect: true      # Clears live metrics on disconnect; preserves EOW & diagnostics
-  idle_disconnect_timeout: 15min # Ends workout & disconnects so PM5 can sleep (0s disables)
+  persistent_connection: false   # Default OFF (Auto-Sleep); toggle live in HA via switch above
+  idle_terminate_timeout: 15min  # Ends abandoned workouts so EOW summary is captured (0s disables)
+  idle_disconnect_timeout: 15min # Drops BLE when not persistent; accepts 3d/7d or 0s
   idle_cooldown: 90s
   battery_poll_interval: 60s
   odometer_poll_interval: 300s
@@ -74,10 +78,18 @@ All numeric sensors include proper Home Assistant `device_class`, `state_class`,
 | **CSAFE Diagnostics (`0x0021`/`0x0022`)** | `battery_level` (%), `odometer` (lifetime meters, `total_increasing`), `hrm_manufacturer_id`, `hrm_belt_id` |
 | **Text Sensors** | `workout_state`, `rowing_state`, `stroke_state`, `workout_type`, `interval_type`, `erg_machine_type`, `pace_formatted` (`m:ss.s`), `avg_pace_formatted`, `eow_workout_type`, `eow_avg_pace_formatted`, `hrm_device_type`, `model_number`, `serial_number`, `hardware_revision`, `firmware_revision` |
 | **Binary Sensors** | `connected`, `active` |
-| **Switches** | `ble_connection` (stays synced across idle sleep & cooldown re-enable) |
+| **Switches** | `ble_connection` (stays synced across idle sleep & cooldown re-enable), `persistent_connection` (`config`, defaults **OFF** / `RESTORE_DEFAULT_OFF`) |
 | **Buttons (CSAFE)** | `terminate_workout`, `sync_time`, `start_just_row`, `start_2000m`, `start_5000m`, `start_30min` |
 
-> **Note:** Turning on the PM5's Bluetooth **Connect** screen allows the ESP32 to pair and connect automatically. Toggle `ble_connection` off when you want to release the PM5 for ErgData, Zwift, or EXR. If your Home Assistant instance uses US Imperial units, it may auto-convert newly created distance sensors (e.g., Lifetime Meters, EOW Distance) to feet — open the entity's settings in HA to switch its display unit back to `m`.
+### Connection Modes: Auto-Sleep vs. Persistent Connection
+
+Concept2 PM5 firmware only advertises over Bluetooth when you open **Menu → Connect**. Once the monitor sleeps or disconnects, you have to press **Connect** again to start a new BLE session. This integration supports both workflows:
+
+- **Auto-Sleep Mode (default — `persistent_connection: false`)**: Terminates any abandoned workout after `idle_terminate_timeout` (`15min`), then disconnects after `idle_disconnect_timeout` (`15min`) + `90s` cooldown so the PM5 can fully sleep and release BLE for ErgData/Zwift/EXR.
+- **Persistent Connection Mode (`persistent_connection` switch ON)**: Keeps the BLE link alive across sessions so you can sit down, pull the handle, and start tracking immediately without pressing **Connect** again (until the next ESP32 reboot). Abandoned workouts are still terminated after `idle_terminate_timeout` so End-of-Workout summaries are captured. To protect D-cell battery life during long idle periods, periodic CSAFE polling (battery, odometer, HRM) automatically pauses 5 minutes after you stop rowing and resumes on the next workout. *(In real-world testing on a Model D PM5, a persistent silent connection lasted ~9 months on a set of D-cells — though battery life will vary.)*
+- **Multi-Day Timeout Alternative**: Leave `persistent_connection` OFF and set `idle_disconnect_timeout: 3d` (or `7d`) with `idle_terminate_timeout: 15min`. That stays connected through daily workouts and only drops BLE after extended inactivity.
+
+> **Note:** Toggle `ble_connection` off anytime to release the PM5 for ErgData, Zwift, or EXR. If your Home Assistant instance uses US Imperial units, it may auto-convert newly created distance sensors (e.g., Lifetime Meters, EOW Distance) to feet — open the entity's settings in HA to switch its display unit back to `m`.
 
 ## Alternative: Standalone YAML Package (`0x0080` Multiplexed Only)
 

@@ -100,6 +100,15 @@ class Concept2PM5BleSwitch : public switch_::Switch, public Parented<Concept2PM5
  protected:
   void write_state(bool state) override;
 };
+
+class Concept2PM5PersistentSwitch : public switch_::Switch, public Component, public Parented<Concept2PM5> {
+ public:
+  void setup() override;
+  float get_setup_priority() const override { return setup_priority::AFTER_BLUETOOTH - 2.0f; }
+
+ protected:
+  void write_state(bool state) override;
+};
 #endif
 
 class Concept2PM5 final : public ble_client::BLEClientNode, public PollingComponent {
@@ -107,7 +116,8 @@ class Concept2PM5 final : public ble_client::BLEClientNode, public PollingCompon
   void setup() override;
   void update() override;
   void dump_config() override;
-  float get_setup_priority() const override { return setup_priority::BLUETOOTH; }
+  // Run strictly after BLEClient::setup() so parent()->enabled is initialized
+  float get_setup_priority() const override { return setup_priority::AFTER_BLUETOOTH - 1.0f; }
 
   void gattc_event_handler(esp_gattc_cb_event_t event, esp_gatt_if_t gattc_if,
                            esp_ble_gattc_cb_param_t *param) override;
@@ -116,6 +126,9 @@ class Concept2PM5 final : public ble_client::BLEClientNode, public PollingCompon
   void set_direct_characteristics(bool v) { this->direct_characteristics_ = v; }
   void set_clear_on_disconnect(bool v) { this->clear_on_disconnect_ = v; }
   void set_sync_time_enabled(bool v) { this->sync_time_enabled_ = v; }
+  void set_persistent_connection(bool enabled);
+  bool is_persistent_connection() const { return this->persistent_connection_; }
+  void set_idle_terminate_timeout(uint32_t ms) { this->idle_terminate_timeout_ms_ = ms; }
   void set_idle_disconnect_timeout(uint32_t ms) { this->idle_disconnect_timeout_ms_ = ms; }
   void set_idle_cooldown(uint32_t ms) { this->idle_cooldown_ms_ = ms; }
   void set_battery_poll_interval(uint32_t ms) { this->battery_poll_interval_ms_ = ms; }
@@ -266,6 +279,8 @@ class Concept2PM5 final : public ble_client::BLEClientNode, public PollingCompon
   bool direct_characteristics_{true};
   bool clear_on_disconnect_{true};
   bool sync_time_enabled_{true};
+  bool persistent_connection_{false};
+  uint32_t idle_terminate_timeout_ms_{15U * 60U * 1000U};
   uint32_t idle_disconnect_timeout_ms_{15U * 60U * 1000U};
   uint32_t idle_cooldown_ms_{90U * 1000U};
   uint32_t battery_poll_interval_ms_{60U * 1000U};
@@ -307,8 +322,10 @@ class Concept2PM5 final : public ble_client::BLEClientNode, public PollingCompon
   bool idle_sleeping_{false};
   uint32_t connected_at_ms_{0};
   uint32_t last_active_ms_{0};
+  uint32_t last_csafe_activity_ms_{0};
   uint32_t idle_sleep_started_ms_{0};
   uint32_t terminating_at_ms_{0};
+  bool terminated_this_idle_{false};
   uint32_t last_time_sync_ms_{0};
   bool time_synced_this_conn_{false};
   uint32_t last_battery_poll_ms_{0};

@@ -16,6 +16,7 @@ static constexpr uint32_t TX_TIMEOUT_MS = 1500;
 static constexpr uint32_t TIME_SYNC_GRACE_MS = 1500;
 static constexpr uint32_t TIME_SYNC_RATE_LIMIT_MS = 6U * 60U * 60U * 1000U;
 static constexpr uint32_t TERMINATE_GRACE_MS = 10U * 1000U;
+static constexpr uint32_t CSAFE_IDLE_POLL_WINDOW_MS = 5U * 60U * 1000U;
 
 #ifdef USE_BUTTON
 void Concept2PM5Button::press_action() {
@@ -51,7 +52,38 @@ void Concept2PM5BleSwitch::write_state(bool state) {
   }
   this->publish_state(state);
 }
+
+void Concept2PM5PersistentSwitch::setup() {
+  auto initial = this->get_initial_state_with_restore_mode();
+  bool val = initial.value_or(this->parent_ != nullptr && this->parent_->is_persistent_connection());
+  if (val) {
+    this->turn_on();
+  } else {
+    this->turn_off();
+  }
+}
+
+void Concept2PM5PersistentSwitch::write_state(bool state) {
+  if (this->parent_ != nullptr) {
+    this->parent_->set_persistent_connection(state);
+  }
+  this->publish_state(state);
+}
 #endif
+
+void Concept2PM5::set_persistent_connection(bool enabled) {
+  this->persistent_connection_ = enabled;
+  if (enabled && this->idle_sleeping_) {
+    ESP_LOGI(TAG, "[%s] Persistent mode enabled; canceling idle sleep cooldown", this->parent()->address_str());
+    this->idle_sleeping_ = false;
+    this->parent()->set_enabled(true);
+#ifdef USE_SWITCH
+    if (this->ble_connection_switch_ != nullptr) {
+      this->ble_connection_switch_->publish_state(true);
+    }
+#endif
+  }
+}
 
 void Concept2PM5::set_ble_enabled(bool enabled) {
   // Manual control overrides any pending idle sleep or termination grace period
@@ -92,6 +124,8 @@ void Concept2PM5::dump_config() {
   ESP_LOGCONFIG(TAG, "  Direct Characteristics: %s", YESNO(this->direct_characteristics_));
   ESP_LOGCONFIG(TAG, "  Clear on Disconnect: %s", YESNO(this->clear_on_disconnect_));
   ESP_LOGCONFIG(TAG, "  Clock Auto-Sync: %s", YESNO(this->sync_time_enabled_));
+  ESP_LOGCONFIG(TAG, "  Persistent Connection: %s", YESNO(this->persistent_connection_));
+  ESP_LOGCONFIG(TAG, "  Idle Terminate Timeout: %" PRIu32 " s", this->idle_terminate_timeout_ms_ / 1000U);
   ESP_LOGCONFIG(TAG, "  Idle Disconnect Timeout: %" PRIu32 " s", this->idle_disconnect_timeout_ms_ / 1000U);
   ESP_LOGCONFIG(TAG, "  Idle Sleep Cooldown: %" PRIu32 " s", this->idle_cooldown_ms_ / 1000U);
   ESP_LOGCONFIG(TAG, "  Battery Poll Interval: %" PRIu32 " s", this->battery_poll_interval_ms_ / 1000U);
@@ -127,43 +161,47 @@ void Concept2PM5::update() {
     this->pump_csafe_tx_();
   }
 
-  // Handle idle workout termination grace period -> disconnect to let PM5 sleep
-  if (this->terminating_at_ms_ != 0) {
-    if ((now - this->terminating_at_ms_) >= TERMINATE_GRACE_MS) {
-      ESP_LOGI(TAG, "[%s] Disconnecting after idle terminate grace period", this->parent()->address_str());
-      this->terminating_at_ms_ = 0;
-      this->idle_sleeping_ = true;
-      this->idle_sleep_started_ms_ = now;
-      this->parent()->set_enabled(false);
-#ifdef USE_SWITCH
-      if (this->ble_connection_switch_ != nullptr) {
-        this->ble_connection_switch_->publish_state(false);
-      }
-#endif
-    }
-    return;
-  }
+  const uint32_t idle_for = now - this->last_active_ms_;
+  const bool workout_active = (this->last_workout_state_ >= 1 && this->last_workout_state_ <= 9) ||
+                              this->last_workout_state_ == 13;
 
-  // Auto idle watchdog
-  if (this->idle_disconnect_timeout_ms_ > 0 &&
-      (now - this->last_active_ms_) >= this->idle_disconnect_timeout_ms_) {
-    ESP_LOGW(TAG, "[%s] PM5 idle for %" PRIu32 " s; shutting down connection to allow sleep",
-             this->parent()->address_str(), this->idle_disconnect_timeout_ms_ / 1000U);
-    bool workout_active = (this->last_workout_state_ >= 1 && this->last_workout_state_ <= 9) ||
-                          this->last_workout_state_ == 13;
+  // Idle workout termination (runs in both persistent and auto-sleep modes)
+  if (this->idle_terminate_timeout_ms_ > 0 && !this->terminated_this_idle_ &&
+      idle_for >= this->idle_terminate_timeout_ms_) {
+    this->terminated_this_idle_ = true;
     if (workout_active && this->char_handle_csafe_tx_ != 0 && this->char_handle_csafe_rx_ != 0) {
+      ESP_LOGI(TAG, "[%s] PM5 idle for %" PRIu32 " s; terminating active workout", this->parent()->address_str(),
+               idle_for / 1000U);
       this->terminate_workout();
       this->terminating_at_ms_ = now;
-    } else {
-      this->idle_sleeping_ = true;
-      this->idle_sleep_started_ms_ = now;
-      this->parent()->set_enabled(false);
-#ifdef USE_SWITCH
-      if (this->ble_connection_switch_ != nullptr) {
-        this->ble_connection_switch_->publish_state(false);
-      }
-#endif
     }
+  }
+
+  // Idle BLE disconnect (only when persistent mode is OFF and disconnect timeout > 0)
+  if (!this->persistent_connection_ && this->idle_disconnect_timeout_ms_ > 0 &&
+      idle_for >= this->idle_disconnect_timeout_ms_) {
+    if (!this->terminated_this_idle_) {
+      this->terminated_this_idle_ = true;
+      if (workout_active && this->char_handle_csafe_tx_ != 0 && this->char_handle_csafe_rx_ != 0) {
+        this->terminate_workout();
+        this->terminating_at_ms_ = now;
+        return;
+      }
+    }
+    if (this->terminating_at_ms_ != 0 && (now - this->terminating_at_ms_) < TERMINATE_GRACE_MS) {
+      return;
+    }
+    ESP_LOGW(TAG, "[%s] PM5 idle for %" PRIu32 " s; disconnecting to allow sleep", this->parent()->address_str(),
+             idle_for / 1000U);
+    this->terminating_at_ms_ = 0;
+    this->idle_sleeping_ = true;
+    this->idle_sleep_started_ms_ = now;
+    this->parent()->set_enabled(false);
+#ifdef USE_SWITCH
+    if (this->ble_connection_switch_ != nullptr) {
+      this->ble_connection_switch_->publish_state(false);
+    }
+#endif
     return;
   }
 
@@ -178,21 +216,26 @@ void Concept2PM5::update() {
   }
 #endif
 
+  // Keep CSAFE polling silent after CSAFE_IDLE_POLL_WINDOW_MS of inactivity to save D-cell batteries
+  const bool csafe_active_window = (now - this->last_csafe_activity_ms_) <= CSAFE_IDLE_POLL_WINDOW_MS;
+
   if (this->battery_poll_interval_ms_ > 0 && (now - this->connected_at_ms_) >= 2000U &&
-      (this->last_battery_poll_ms_ == 0 || (now - this->last_battery_poll_ms_) >= this->battery_poll_interval_ms_)) {
+      (this->last_battery_poll_ms_ == 0 ||
+       (csafe_active_window && (now - this->last_battery_poll_ms_) >= this->battery_poll_interval_ms_))) {
     this->last_battery_poll_ms_ = now;
     this->poll_battery();
   }
 
   if (this->odometer_poll_interval_ms_ > 0 && (now - this->connected_at_ms_) >= 3000U &&
       (this->last_odometer_poll_ms_ == 0 ||
-       (now - this->last_odometer_poll_ms_) >= this->odometer_poll_interval_ms_)) {
+       (csafe_active_window && (now - this->last_odometer_poll_ms_) >= this->odometer_poll_interval_ms_))) {
     this->last_odometer_poll_ms_ = now;
     this->poll_odometer();
   }
 
   if (this->hrm_poll_interval_ms_ > 0 && (now - this->connected_at_ms_) >= 4000U &&
-      (this->last_hrm_poll_ms_ == 0 || (now - this->last_hrm_poll_ms_) >= this->hrm_poll_interval_ms_)) {
+      (this->last_hrm_poll_ms_ == 0 ||
+       (csafe_active_window && (now - this->last_hrm_poll_ms_) >= this->hrm_poll_interval_ms_))) {
     this->last_hrm_poll_ms_ = now;
     this->poll_hrbelt_info();
   }
@@ -296,7 +339,9 @@ void Concept2PM5::finish_connection_setup_() {
   const uint32_t now = millis();
   this->connected_at_ms_ = now;
   this->last_active_ms_ = now;
+  this->last_csafe_activity_ms_ = now;
   this->terminating_at_ms_ = 0;
+  this->terminated_this_idle_ = false;
   this->time_synced_this_conn_ = false;
   this->last_battery_poll_ms_ = 0;
   this->last_odometer_poll_ms_ = 0;
@@ -307,6 +352,11 @@ void Concept2PM5::finish_connection_setup_() {
            this->parent()->address_str(), this->char_handle_0080_, YESNO(this->char_handle_0035_ != 0),
            YESNO(this->char_handle_csafe_rx_ != 0 && this->char_handle_csafe_tx_ != 0));
 
+#ifdef USE_SWITCH
+  if (this->ble_connection_switch_ != nullptr) {
+    this->ble_connection_switch_->publish_state(true);
+  }
+#endif
 #ifdef USE_BINARY_SENSOR
   if (this->connected_binary_sensor_ != nullptr) {
     this->connected_binary_sensor_->publish_state(true);
@@ -575,7 +625,10 @@ void Concept2PM5::handle_0031_(const uint8_t *data, uint16_t len) {
     return;
   this->last_workout_state_ = s.workout_state_raw;
   if (s.rowing_state_raw == 1) {
-    this->last_active_ms_ = millis();
+    const uint32_t now = millis();
+    this->last_active_ms_ = now;
+    this->last_csafe_activity_ms_ = now;
+    this->terminated_this_idle_ = false;
   }
 #ifdef USE_SENSOR
   if (this->elapsed_time_sensor_ != nullptr)
@@ -746,6 +799,12 @@ void Concept2PM5::handle_0039_(const uint8_t *data, uint16_t len) {
   Summary0039 s{};
   if (!parse_0039(data, len, s))
     return;
+  const uint32_t now = millis();
+  this->last_csafe_activity_ms_ = now;
+  if (this->odometer_poll_interval_ms_ > 0 && this->char_handle_csafe_rx_ != 0 && this->char_handle_csafe_tx_ != 0) {
+    this->poll_odometer();
+    this->last_odometer_poll_ms_ = now;
+  }
 #ifdef USE_SENSOR
   if (this->eow_elapsed_time_sensor_ != nullptr)
     this->eow_elapsed_time_sensor_->publish_state(s.elapsed_time_s);
