@@ -52,6 +52,7 @@ ble_client:
             id(${c2_id}_work_per_stroke).publish_state(NAN);
             id(${c2_id}_workout_state).publish_state("Disconnected");
             id(${c2_id}_rowing_state).publish_state("Disconnected");
+            id(${c2_id}_stroke_state).publish_state("Disconnected");
             id(${c2_id}_pace_formatted).publish_state("--:--.-");
 
 switch:

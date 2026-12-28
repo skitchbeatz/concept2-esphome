@@ -39,10 +39,10 @@ ble_client:
     id: pm5_ble
 
 switch:
-  - platform: ble_client
-    ble_client_id: pm5_ble
-    name: "RowErg BLE Connection"
-    icon: "mdi:bluetooth-connect"
+  - platform: concept2_pm5
+    concept2_pm5_id: row_erg
+    ble_connection:
+      name: "RowErg BLE Connection"
 
 concept2_pm5:
   id: row_erg

@@ -36,9 +36,10 @@ ble_client:
     id: pm5_ble
 
 switch:
-  - platform: ble_client
-    ble_client_id: pm5_ble
-    name: "RowErg BLE Connection"
+  - platform: concept2_pm5
+    concept2_pm5_id: row_erg
+    ble_connection:
+      name: "RowErg BLE Connection"
 
 concept2_pm5:
   id: row_erg
@@ -73,9 +74,10 @@ All numeric sensors include proper Home Assistant `device_class`, `state_class`,
 | **CSAFE Diagnostics (`0x0021`/`0x0022`)** | `battery_level` (%), `odometer` (lifetime meters, `total_increasing`), `hrm_manufacturer_id`, `hrm_belt_id` |
 | **Text Sensors** | `workout_state`, `rowing_state`, `stroke_state`, `workout_type`, `interval_type`, `erg_machine_type`, `pace_formatted` (`m:ss.s`), `avg_pace_formatted`, `eow_workout_type`, `eow_avg_pace_formatted`, `hrm_device_type`, `model_number`, `serial_number`, `hardware_revision`, `firmware_revision` |
 | **Binary Sensors** | `connected`, `active` |
+| **Switches** | `ble_connection` (stays synced across idle sleep & cooldown re-enable) |
 | **Buttons (CSAFE)** | `terminate_workout`, `sync_time`, `start_just_row`, `start_2000m`, `start_5000m`, `start_30min` |
 
-> **Note:** Turning on the PM5's Bluetooth **Connect** screen allows the ESP32 to pair and connect automatically. Toggle the `ble_client` switch off when you want to release the PM5 for ErgData, Zwift, or EXR.
+> **Note:** Turning on the PM5's Bluetooth **Connect** screen allows the ESP32 to pair and connect automatically. Toggle `ble_connection` off when you want to release the PM5 for ErgData, Zwift, or EXR. If your Home Assistant instance uses US Imperial units, it may auto-convert newly created distance sensors (e.g., Lifetime Meters, EOW Distance) to feet — open the entity's settings in HA to switch its display unit back to `m`.
 
 ## Alternative: Standalone YAML Package (`0x0080` Multiplexed Only)
 

@@ -43,15 +43,18 @@ ble_client:
     id: pm5_bike
 
 switch:
-  - platform: ble_client
-    ble_client_id: pm5_row
-    name: "RowErg BLE Connection"
-  - platform: ble_client
-    ble_client_id: pm5_ski
-    name: "SkiErg BLE Connection"
-  - platform: ble_client
-    ble_client_id: pm5_bike
-    name: "BikeErg BLE Connection"
+  - platform: concept2_pm5
+    concept2_pm5_id: row_erg
+    ble_connection:
+      name: "RowErg BLE Connection"
+  - platform: concept2_pm5
+    concept2_pm5_id: ski_erg
+    ble_connection:
+      name: "SkiErg BLE Connection"
+  - platform: concept2_pm5
+    concept2_pm5_id: bike_erg
+    ble_connection:
+      name: "BikeErg BLE Connection"
 
 # Use `direct_characteristics: false` on multi-erg nodes to conserve BLE notify handles.
 concept2_pm5:

@@ -44,7 +44,28 @@ void Concept2PM5Button::press_action() {
 }
 #endif
 
+#ifdef USE_SWITCH
+void Concept2PM5BleSwitch::write_state(bool state) {
+  if (this->parent_ != nullptr) {
+    this->parent_->set_ble_enabled(state);
+  }
+  this->publish_state(state);
+}
+#endif
+
+void Concept2PM5::set_ble_enabled(bool enabled) {
+  // Manual control overrides any pending idle sleep or termination grace period
+  this->idle_sleeping_ = false;
+  this->terminating_at_ms_ = 0;
+  this->parent()->set_enabled(enabled);
+}
+
 void Concept2PM5::setup() {
+#ifdef USE_SWITCH
+  if (this->ble_connection_switch_ != nullptr) {
+    this->ble_connection_switch_->publish_state(this->parent()->enabled);
+  }
+#endif
 #ifdef USE_BINARY_SENSOR
   if (this->connected_binary_sensor_ != nullptr) {
     this->connected_binary_sensor_->publish_state(false);
@@ -59,6 +80,9 @@ void Concept2PM5::setup() {
   }
   if (this->rowing_state_text_sensor_ != nullptr) {
     this->rowing_state_text_sensor_->publish_state("Disconnected");
+  }
+  if (this->stroke_state_text_sensor_ != nullptr) {
+    this->stroke_state_text_sensor_->publish_state("Disconnected");
   }
 #endif
 }
@@ -84,6 +108,11 @@ void Concept2PM5::update() {
       ESP_LOGI(TAG, "[%s] Idle sleep cooldown complete; re-enabling BLE client", this->parent()->address_str());
       this->idle_sleeping_ = false;
       this->parent()->set_enabled(true);
+#ifdef USE_SWITCH
+      if (this->ble_connection_switch_ != nullptr) {
+        this->ble_connection_switch_->publish_state(true);
+      }
+#endif
     }
     return;
   }
@@ -106,6 +135,11 @@ void Concept2PM5::update() {
       this->idle_sleeping_ = true;
       this->idle_sleep_started_ms_ = now;
       this->parent()->set_enabled(false);
+#ifdef USE_SWITCH
+      if (this->ble_connection_switch_ != nullptr) {
+        this->ble_connection_switch_->publish_state(false);
+      }
+#endif
     }
     return;
   }
@@ -124,6 +158,11 @@ void Concept2PM5::update() {
       this->idle_sleeping_ = true;
       this->idle_sleep_started_ms_ = now;
       this->parent()->set_enabled(false);
+#ifdef USE_SWITCH
+      if (this->ble_connection_switch_ != nullptr) {
+        this->ble_connection_switch_->publish_state(false);
+      }
+#endif
     }
     return;
   }
@@ -399,6 +438,9 @@ void Concept2PM5::clear_live_sensors_() {
   if (this->rowing_state_text_sensor_ != nullptr) {
     this->rowing_state_text_sensor_->publish_state("Disconnected");
   }
+  if (this->stroke_state_text_sensor_ != nullptr) {
+    this->stroke_state_text_sensor_->publish_state("Disconnected");
+  }
   if (this->pace_formatted_text_sensor_ != nullptr) {
     this->pace_formatted_text_sensor_->publish_state("--:--.-");
   }
@@ -584,7 +626,7 @@ void Concept2PM5::handle_0032_(const uint8_t *data, uint16_t len) {
     this->rest_distance_sensor_->publish_state(s.rest_distance_m);
   if (this->rest_time_sensor_ != nullptr)
     this->rest_time_sensor_->publish_state(s.rest_time_s);
-  if (s.has_avg_power && this->avg_power_sensor_ != nullptr)
+  if (s.has_avg_power && this->char_handle_0033_ == 0 && this->avg_power_sensor_ != nullptr)
     this->avg_power_sensor_->publish_state(s.avg_power_w);
 #endif
 #ifdef USE_TEXT_SENSOR
@@ -659,7 +701,7 @@ void Concept2PM5::handle_0036_(const uint8_t *data, uint16_t len) {
   if (this->projected_work_distance_sensor_ != nullptr)
     this->projected_work_distance_sensor_->publish_state(
         s.projected_work_distance_m > 0 ? s.projected_work_distance_m : NAN);
-  if (s.has_work_per_stroke && this->work_per_stroke_sensor_ != nullptr)
+  if (s.has_work_per_stroke && this->char_handle_0035_ == 0 && this->work_per_stroke_sensor_ != nullptr)
     this->work_per_stroke_sensor_->publish_state(s.work_per_stroke_j);
 #endif
 }

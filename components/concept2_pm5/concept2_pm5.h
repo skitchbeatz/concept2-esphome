@@ -26,6 +26,9 @@
 #ifdef USE_BUTTON
 #include "esphome/components/button/button.h"
 #endif
+#ifdef USE_SWITCH
+#include "esphome/components/switch/switch.h"
+#endif
 #ifdef USE_TIME
 #include "esphome/components/time/real_time_clock.h"
 #endif
@@ -92,6 +95,13 @@ class Concept2PM5Button : public button::Button, public Parented<Concept2PM5> {
 };
 #endif
 
+#ifdef USE_SWITCH
+class Concept2PM5BleSwitch : public switch_::Switch, public Parented<Concept2PM5> {
+ protected:
+  void write_state(bool state) override;
+};
+#endif
+
 class Concept2PM5 final : public ble_client::BLEClientNode, public PollingComponent {
  public:
   void setup() override;
@@ -127,7 +137,12 @@ class Concept2PM5 final : public ble_client::BLEClientNode, public PollingCompon
   void poll_odometer();
   void poll_hrbelt_info();
 
+  void set_ble_enabled(bool enabled);
   bool is_connected() const { return this->connected_; }
+
+#ifdef USE_SWITCH
+  void set_ble_connection_switch(switch_::Switch *sw) { this->ble_connection_switch_ = sw; }
+#endif
 
 #ifdef USE_SENSOR
   // Live 0x0031
@@ -259,6 +274,9 @@ class Concept2PM5 final : public ble_client::BLEClientNode, public PollingCompon
 
 #ifdef USE_TIME
   time::RealTimeClock *time_id_{nullptr};
+#endif
+#ifdef USE_SWITCH
+  switch_::Switch *ble_connection_switch_{nullptr};
 #endif
 
   // GATT handles
