@@ -4,6 +4,7 @@
 #include "esphome/core/log.h"
 
 #include <algorithm>
+#include <cinttypes>
 #include <cmath>
 
 namespace esphome::concept2_pm5 {
@@ -67,11 +68,11 @@ void Concept2PM5::dump_config() {
   ESP_LOGCONFIG(TAG, "  Direct Characteristics: %s", YESNO(this->direct_characteristics_));
   ESP_LOGCONFIG(TAG, "  Clear on Disconnect: %s", YESNO(this->clear_on_disconnect_));
   ESP_LOGCONFIG(TAG, "  Clock Auto-Sync: %s", YESNO(this->sync_time_enabled_));
-  ESP_LOGCONFIG(TAG, "  Idle Disconnect Timeout: %u s", this->idle_disconnect_timeout_ms_ / 1000U);
-  ESP_LOGCONFIG(TAG, "  Idle Sleep Cooldown: %u s", this->idle_cooldown_ms_ / 1000U);
-  ESP_LOGCONFIG(TAG, "  Battery Poll Interval: %u s", this->battery_poll_interval_ms_ / 1000U);
-  ESP_LOGCONFIG(TAG, "  Odometer Poll Interval: %u s", this->odometer_poll_interval_ms_ / 1000U);
-  ESP_LOGCONFIG(TAG, "  HRM Poll Interval: %u s", this->hrm_poll_interval_ms_ / 1000U);
+  ESP_LOGCONFIG(TAG, "  Idle Disconnect Timeout: %" PRIu32 " s", this->idle_disconnect_timeout_ms_ / 1000U);
+  ESP_LOGCONFIG(TAG, "  Idle Sleep Cooldown: %" PRIu32 " s", this->idle_cooldown_ms_ / 1000U);
+  ESP_LOGCONFIG(TAG, "  Battery Poll Interval: %" PRIu32 " s", this->battery_poll_interval_ms_ / 1000U);
+  ESP_LOGCONFIG(TAG, "  Odometer Poll Interval: %" PRIu32 " s", this->odometer_poll_interval_ms_ / 1000U);
+  ESP_LOGCONFIG(TAG, "  HRM Poll Interval: %" PRIu32 " s", this->hrm_poll_interval_ms_ / 1000U);
 }
 
 void Concept2PM5::update() {
@@ -112,11 +113,11 @@ void Concept2PM5::update() {
   // Auto idle watchdog
   if (this->idle_disconnect_timeout_ms_ > 0 &&
       (now - this->last_active_ms_) >= this->idle_disconnect_timeout_ms_) {
-    ESP_LOGW(TAG, "[%s] PM5 idle for %u s; shutting down connection to allow sleep",
+    ESP_LOGW(TAG, "[%s] PM5 idle for %" PRIu32 " s; shutting down connection to allow sleep",
              this->parent()->address_str(), this->idle_disconnect_timeout_ms_ / 1000U);
     bool workout_active = (this->last_workout_state_ >= 1 && this->last_workout_state_ <= 9) ||
                           this->last_workout_state_ == 13;
-    if (workout_active && this->handle_csafe_tx_ != 0 && this->handle_csafe_rx_ != 0) {
+    if (workout_active && this->char_handle_csafe_tx_ != 0 && this->char_handle_csafe_rx_ != 0) {
       this->terminate_workout();
       this->terminating_at_ms_ = now;
     } else {
@@ -128,7 +129,7 @@ void Concept2PM5::update() {
   }
 
   // Initial + periodic CSAFE tasks (only if control service is available)
-  if (this->handle_csafe_rx_ == 0 || this->handle_csafe_tx_ == 0)
+  if (this->char_handle_csafe_rx_ == 0 || this->char_handle_csafe_tx_ == 0)
     return;
 
 #ifdef USE_TIME
@@ -171,18 +172,18 @@ void Concept2PM5::register_notify_handle_(uint16_t handle) {
 }
 
 bool Concept2PM5::discover_characteristics_() {
-  this->handle_0080_ = 0;
-  this->handle_0033_ = 0;
-  this->handle_0035_ = 0;
-  this->handle_0039_ = 0;
-  this->handle_003A_ = 0;
-  this->handle_csafe_rx_ = 0;
-  this->handle_csafe_tx_ = 0;
-  this->handle_model_ = 0;
-  this->handle_serial_ = 0;
-  this->handle_hw_rev_ = 0;
-  this->handle_fw_rev_ = 0;
-  this->handle_erg_type_ = 0;
+  this->char_handle_0080_ = 0;
+  this->char_handle_0033_ = 0;
+  this->char_handle_0035_ = 0;
+  this->char_handle_0039_ = 0;
+  this->char_handle_003A_ = 0;
+  this->char_handle_csafe_rx_ = 0;
+  this->char_handle_csafe_tx_ = 0;
+  this->char_handle_model_ = 0;
+  this->char_handle_serial_ = 0;
+  this->char_handle_hw_rev_ = 0;
+  this->char_handle_fw_rev_ = 0;
+  this->char_handle_erg_type_ = 0;
   this->pending_notify_regs_.clear();
   this->read_queue_.clear();
   this->read_in_flight_ = false;
@@ -195,54 +196,54 @@ bool Concept2PM5::discover_characteristics_() {
     ESP_LOGW(TAG, "[%s] Missing required PM5 multiplexed characteristic 0x0080", this->parent()->address_str());
     return false;
   }
-  this->handle_0080_ = c80->handle;
+  this->char_handle_0080_ = c80->handle;
 
   if (this->direct_characteristics_) {
     if (auto *c = this->parent()->get_characteristic(C2_ROWING_SERVICE_UUID, C2_CHAR_0033_UUID))
-      this->handle_0033_ = c->handle;
+      this->char_handle_0033_ = c->handle;
     if (auto *c = this->parent()->get_characteristic(C2_ROWING_SERVICE_UUID, C2_CHAR_0035_UUID))
-      this->handle_0035_ = c->handle;
+      this->char_handle_0035_ = c->handle;
     if (auto *c = this->parent()->get_characteristic(C2_ROWING_SERVICE_UUID, C2_CHAR_0039_UUID))
-      this->handle_0039_ = c->handle;
+      this->char_handle_0039_ = c->handle;
     if (auto *c = this->parent()->get_characteristic(C2_ROWING_SERVICE_UUID, C2_CHAR_003A_UUID))
-      this->handle_003A_ = c->handle;
+      this->char_handle_003A_ = c->handle;
   }
 
   if (auto *c = this->parent()->get_characteristic(C2_CONTROL_SERVICE_UUID, C2_CSAFE_RX_CHAR_UUID))
-    this->handle_csafe_rx_ = c->handle;
+    this->char_handle_csafe_rx_ = c->handle;
   if (auto *c = this->parent()->get_characteristic(C2_CONTROL_SERVICE_UUID, C2_CSAFE_TX_CHAR_UUID))
-    this->handle_csafe_tx_ = c->handle;
+    this->char_handle_csafe_tx_ = c->handle;
 
 #ifdef USE_TEXT_SENSOR
   if (this->model_number_text_sensor_ != nullptr) {
     if (auto *c = this->parent()->get_characteristic(C2_DEVINFO_SERVICE_UUID, C2_MODEL_CHAR_UUID))
-      this->handle_model_ = c->handle;
+      this->char_handle_model_ = c->handle;
   }
   if (this->serial_number_text_sensor_ != nullptr) {
     if (auto *c = this->parent()->get_characteristic(C2_DEVINFO_SERVICE_UUID, C2_SERIAL_CHAR_UUID))
-      this->handle_serial_ = c->handle;
+      this->char_handle_serial_ = c->handle;
   }
   if (this->hardware_revision_text_sensor_ != nullptr) {
     if (auto *c = this->parent()->get_characteristic(C2_DEVINFO_SERVICE_UUID, C2_HW_REV_CHAR_UUID))
-      this->handle_hw_rev_ = c->handle;
+      this->char_handle_hw_rev_ = c->handle;
   }
   if (this->firmware_revision_text_sensor_ != nullptr) {
     if (auto *c = this->parent()->get_characteristic(C2_DEVINFO_SERVICE_UUID, C2_FW_REV_CHAR_UUID))
-      this->handle_fw_rev_ = c->handle;
+      this->char_handle_fw_rev_ = c->handle;
   }
   if (this->erg_machine_type_text_sensor_ != nullptr) {
     if (auto *c = this->parent()->get_characteristic(C2_DEVINFO_SERVICE_UUID, C2_ERG_TYPE_CHAR_UUID))
-      this->handle_erg_type_ = c->handle;
+      this->char_handle_erg_type_ = c->handle;
   }
 #endif
 
   // Subscribe to notifications (register_for_notify holds service cache release)
-  this->register_notify_handle_(this->handle_0080_);
-  this->register_notify_handle_(this->handle_0033_);
-  this->register_notify_handle_(this->handle_0035_);
-  this->register_notify_handle_(this->handle_0039_);
-  this->register_notify_handle_(this->handle_003A_);
-  this->register_notify_handle_(this->handle_csafe_tx_);
+  this->register_notify_handle_(this->char_handle_0080_);
+  this->register_notify_handle_(this->char_handle_0033_);
+  this->register_notify_handle_(this->char_handle_0035_);
+  this->register_notify_handle_(this->char_handle_0039_);
+  this->register_notify_handle_(this->char_handle_003A_);
+  this->register_notify_handle_(this->char_handle_csafe_tx_);
 
   if (this->pending_notify_regs_.empty()) {
     this->finish_connection_setup_();
@@ -264,8 +265,8 @@ void Concept2PM5::finish_connection_setup_() {
   this->last_workout_state_ = -1;
 
   ESP_LOGI(TAG, "[%s] Concept2 PM5 ready (mux=0x%04X, direct=%s, csafe=%s)",
-           this->parent()->address_str(), this->handle_0080_, YESNO(this->handle_0035_ != 0),
-           YESNO(this->handle_csafe_rx_ != 0 && this->handle_csafe_tx_ != 0));
+           this->parent()->address_str(), this->char_handle_0080_, YESNO(this->char_handle_0035_ != 0),
+           YESNO(this->char_handle_csafe_rx_ != 0 && this->char_handle_csafe_tx_ != 0));
 
 #ifdef USE_BINARY_SENSOR
   if (this->connected_binary_sensor_ != nullptr) {
@@ -278,8 +279,8 @@ void Concept2PM5::finish_connection_setup_() {
 
 void Concept2PM5::queue_devinfo_reads_() {
   this->read_queue_.clear();
-  for (uint16_t h : {this->handle_model_, this->handle_serial_, this->handle_hw_rev_, this->handle_fw_rev_,
-                     this->handle_erg_type_}) {
+  for (uint16_t h : {this->char_handle_model_, this->char_handle_serial_, this->char_handle_hw_rev_,
+                     this->char_handle_fw_rev_, this->char_handle_erg_type_}) {
     if (h != 0)
       this->read_queue_.push_back(h);
   }
@@ -304,7 +305,7 @@ void Concept2PM5::pump_devinfo_reads_() {
 
 void Concept2PM5::handle_devinfo_read_(uint16_t handle, const uint8_t *value, uint16_t len) {
 #ifdef USE_TEXT_SENSOR
-  if (handle == this->handle_erg_type_) {
+  if (handle == this->char_handle_erg_type_) {
     if (len >= 1 && this->erg_machine_type_text_sensor_ != nullptr) {
       this->erg_machine_type_text_sensor_->publish_state(erg_machine_type_to_str(value[0]));
     }
@@ -314,13 +315,13 @@ void Concept2PM5::handle_devinfo_read_(uint16_t handle, const uint8_t *value, ui
   // Trim trailing null bytes
   while (!str.empty() && str.back() == '\0')
     str.pop_back();
-  if (handle == this->handle_model_ && this->model_number_text_sensor_ != nullptr) {
+  if (handle == this->char_handle_model_ && this->model_number_text_sensor_ != nullptr) {
     this->model_number_text_sensor_->publish_state(str);
-  } else if (handle == this->handle_serial_ && this->serial_number_text_sensor_ != nullptr) {
+  } else if (handle == this->char_handle_serial_ && this->serial_number_text_sensor_ != nullptr) {
     this->serial_number_text_sensor_->publish_state(str);
-  } else if (handle == this->handle_hw_rev_ && this->hardware_revision_text_sensor_ != nullptr) {
+  } else if (handle == this->char_handle_hw_rev_ && this->hardware_revision_text_sensor_ != nullptr) {
     this->hardware_revision_text_sensor_->publish_state(str);
-  } else if (handle == this->handle_fw_rev_ && this->firmware_revision_text_sensor_ != nullptr) {
+  } else if (handle == this->char_handle_fw_rev_ && this->firmware_revision_text_sensor_ != nullptr) {
     this->firmware_revision_text_sensor_->publish_state(str);
   }
 #endif
@@ -444,7 +445,7 @@ void Concept2PM5::gattc_event_handler(esp_gattc_cb_event_t event, esp_gatt_if_t 
       break;
     }
     case ESP_GATTC_WRITE_CHAR_EVT: {
-      if (param->write.handle == this->handle_csafe_rx_) {
+      if (param->write.handle == this->char_handle_csafe_rx_) {
         if (param->write.status != ESP_GATT_OK) {
           ESP_LOGW(TAG, "[%s] CSAFE write failed, status=%d", this->parent()->address_str(), param->write.status);
         }
@@ -457,17 +458,17 @@ void Concept2PM5::gattc_event_handler(esp_gattc_cb_event_t event, esp_gatt_if_t 
       if (param->notify.value_len == 0)
         break;
       const uint16_t h = param->notify.handle;
-      if (h == this->handle_0080_) {
+      if (h == this->char_handle_0080_) {
         this->handle_0080_(param->notify.value, param->notify.value_len);
-      } else if (h == this->handle_0033_) {
+      } else if (h == this->char_handle_0033_) {
         this->handle_0033_(param->notify.value, param->notify.value_len);
-      } else if (h == this->handle_0035_) {
+      } else if (h == this->char_handle_0035_) {
         this->handle_0035_(param->notify.value, param->notify.value_len);
-      } else if (h == this->handle_0039_) {
+      } else if (h == this->char_handle_0039_) {
         this->handle_0039_(param->notify.value, param->notify.value_len);
-      } else if (h == this->handle_003A_) {
+      } else if (h == this->char_handle_003A_) {
         this->handle_003A_(param->notify.value, param->notify.value_len);
-      } else if (h == this->handle_csafe_tx_) {
+      } else if (h == this->char_handle_csafe_tx_) {
         this->handle_csafe_tx_(param->notify.value, param->notify.value_len);
       }
       break;
@@ -819,7 +820,7 @@ void Concept2PM5::handle_csafe_tx_(const uint8_t *data, uint16_t len) {
 }
 
 void Concept2PM5::queue_csafe_frame_(const std::vector<uint8_t> &frame) {
-  if (!this->connected_ || this->handle_csafe_rx_ == 0) {
+  if (!this->connected_ || this->char_handle_csafe_rx_ == 0) {
     ESP_LOGD(TAG, "[%s] Cannot send CSAFE frame: not connected or control service missing",
              this->parent()->address_str());
     return;
@@ -833,13 +834,13 @@ void Concept2PM5::queue_csafe_frame_(const std::vector<uint8_t> &frame) {
 }
 
 void Concept2PM5::pump_csafe_tx_() {
-  if (!this->connected_ || this->tx_in_flight_ || this->tx_queue_.empty() || this->handle_csafe_rx_ == 0)
+  if (!this->connected_ || this->tx_in_flight_ || this->tx_queue_.empty() || this->char_handle_csafe_rx_ == 0)
     return;
   auto chunk = std::move(this->tx_queue_.front());
   this->tx_queue_.pop_front();
   esp_err_t err = esp_ble_gattc_write_char(this->parent()->get_gattc_if(), this->parent()->get_conn_id(),
-                                           this->handle_csafe_rx_, static_cast<uint16_t>(chunk.size()), chunk.data(),
-                                           ESP_GATT_WRITE_TYPE_RSP, ESP_GATT_AUTH_REQ_NONE);
+                                           this->char_handle_csafe_rx_, static_cast<uint16_t>(chunk.size()),
+                                           chunk.data(), ESP_GATT_WRITE_TYPE_RSP, ESP_GATT_AUTH_REQ_NONE);
   if (err == ESP_OK) {
     this->tx_in_flight_ = true;
     this->tx_started_ms_ = millis();
@@ -890,20 +891,20 @@ void Concept2PM5::start_just_row(bool splits) {
 }
 
 void Concept2PM5::start_fixed_distance(uint32_t meters, uint32_t split_meters) {
-  ESP_LOGI(TAG, "[%s] Programming fixed distance workout: %u m (split %u m)", this->parent()->address_str(), meters,
-           split_meters);
+  ESP_LOGI(TAG, "[%s] Programming fixed distance workout: %" PRIu32 " m (split %" PRIu32 " m)",
+           this->parent()->address_str(), meters, split_meters);
   this->queue_csafe_frame_(csafe_cmd_fixed_distance(meters, split_meters));
 }
 
 void Concept2PM5::start_fixed_time(uint32_t seconds, uint32_t split_seconds) {
-  ESP_LOGI(TAG, "[%s] Programming fixed time workout: %u s (split %u s)", this->parent()->address_str(), seconds,
-           split_seconds);
+  ESP_LOGI(TAG, "[%s] Programming fixed time workout: %" PRIu32 " s (split %" PRIu32 " s)",
+           this->parent()->address_str(), seconds, split_seconds);
   this->queue_csafe_frame_(csafe_cmd_fixed_time(seconds, split_seconds));
 }
 
 void Concept2PM5::set_hrbelt_info(uint8_t mfg_id, uint8_t dev_type, uint32_t belt_id, uint8_t user_num) {
-  ESP_LOGI(TAG, "[%s] Setting HRM belt info: mfg=%u type=%u id=%u", this->parent()->address_str(), mfg_id, dev_type,
-           belt_id);
+  ESP_LOGI(TAG, "[%s] Setting HRM belt info: mfg=%u type=%u id=%" PRIu32, this->parent()->address_str(), mfg_id,
+           dev_type, belt_id);
   this->queue_csafe_frame_(csafe_cmd_set_hrbelt_info(mfg_id, dev_type, belt_id, user_num));
 }
 

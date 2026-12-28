@@ -262,18 +262,18 @@ class Concept2PM5 final : public ble_client::BLEClientNode, public PollingCompon
 #endif
 
   // GATT handles
-  uint16_t handle_0080_{0};
-  uint16_t handle_0033_{0};
-  uint16_t handle_0035_{0};
-  uint16_t handle_0039_{0};
-  uint16_t handle_003A_{0};
-  uint16_t handle_csafe_rx_{0};
-  uint16_t handle_csafe_tx_{0};
-  uint16_t handle_model_{0};
-  uint16_t handle_serial_{0};
-  uint16_t handle_hw_rev_{0};
-  uint16_t handle_fw_rev_{0};
-  uint16_t handle_erg_type_{0};
+  uint16_t char_handle_0080_{0};
+  uint16_t char_handle_0033_{0};
+  uint16_t char_handle_0035_{0};
+  uint16_t char_handle_0039_{0};
+  uint16_t char_handle_003A_{0};
+  uint16_t char_handle_csafe_rx_{0};
+  uint16_t char_handle_csafe_tx_{0};
+  uint16_t char_handle_model_{0};
+  uint16_t char_handle_serial_{0};
+  uint16_t char_handle_hw_rev_{0};
+  uint16_t char_handle_fw_rev_{0};
+  uint16_t char_handle_erg_type_{0};
 
   // Async BLE state
   std::set<uint16_t> pending_notify_regs_;
