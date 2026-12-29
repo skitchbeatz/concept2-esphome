@@ -1,5 +1,9 @@
 # Concept2 PM5 ESPHome Integration
 
+[![Validate](https://github.com/skitchbeatz/concept2-esphome/actions/workflows/validate.yaml/badge.svg)](https://github.com/skitchbeatz/concept2-esphome/actions/workflows/validate.yaml)
+[![Release](https://img.shields.io/github/v/release/skitchbeatz/concept2-esphome)](https://github.com/skitchbeatz/concept2-esphome/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 A native, high-fidelity Bluetooth integration for **Concept2 PM5** monitors (**RowErg**, **SkiErg**, and **BikeErg**) via ESPHome. It uses Concept2's proprietary BLE Rowing (`0x0030`), Device Information (`0x0010`), and CSAFE Control (`0x0020`) services — bypassing the limited generic FTMS protocol.
 
 ## Why ESPHome Native?
@@ -110,6 +114,23 @@ packages:
           c2_id: "row_erg"
           c2_icon_device: "mdi:rowing"
 ```
+
+## Tested Hardware & Compatibility
+
+- **ESP32 boards**: Olimex `ESP32-POE-ISO` (Ethernet), `ESP32-WROOM` (`esp32dev`, Wi-Fi)
+- **Monitors**: Verified live on a **Concept2 PM5 Model D** (HW `634`, FW `8200-000372-168.000`); protocol-compatible with **RowErg**, **SkiErg**, and **BikeErg**
+- **Software**: Verified live on **ESPHome `2026.12.2`** with **ESP-IDF `6.1.1`**, running concurrently alongside a second active BLE client (LifeSmart FTMS treadmill)
+
+## Protocol Notes
+
+Concept2 exposes its proprietary services under base UUID `CE06xxxx-43E5-11E4-916C-0800200C9A66`:
+
+- **`0x0010` Device Information**: Read-only strings (`0x0011` model, `0x0012` serial, `0x0013` hardware rev, `0x0014` firmware rev, `0x0016` erg machine type).
+- **`0x0020` CSAFE Control**: Bidirectional command channel (`0x0021` RX write, `0x0022` TX notify). Frames are delimited by `0xF1`…`0xF2`, XOR-checksummed, byte-stuffed with `0xF3` for `0xF0`–`0xF3`, and written in `≤20`-byte BLE chunks. Workout durations use **big-endian** 32-bit values, whereas telemetry and odometer (`0x9B`) values are **little-endian**.
+- **`0x0030` Rowing Telemetry (`0x0031`–`0x003A` & `0x0080`)**: When subscribed only to the multiplexed `0x0080` stream, the PM5 enforces a 19-byte payload limit by rearranging and dropping fields:
+  - `0x32` (19 bytes mux) carries workout **`avg_power`** at bytes `16..17` (moved out of `0x33`).
+  - `0x36` (17 bytes mux) carries **`work_per_stroke`** at bytes `15..16` (moved out of `0x35`), while instantaneous stroke power is at bytes `3..4`.
+  - `0x39` and `0x3A` (18 bytes mux) drop `avg_pace` and `split_type`, respectively — which is why `direct_characteristics: true` subscribes directly to `0x33`/`0x35`/`0x39`/`0x3A` and deduplicates overlapping fields.
 
 ## Development & Tests
 

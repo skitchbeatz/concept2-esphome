@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   protocol-tests:
@@ -34,3 +35,25 @@ jobs:
           esphome config examples/multi_erg.yaml
           esphome config examples/gym_edge.yaml
           esphome config examples/package_ci.yaml
+
+  esphome-compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cache ESPHome / ESP-IDF toolchains
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/esphome
+            ~/.platformio
+            ~/.espressif
+          key: esphome-esp-idf-${{ runner.os }}-${{ hashFiles('.github/workflows/validate.yaml') }}
+          restore-keys: |
+            esphome-esp-idf-${{ runner.os }}-
+      - name: Install ESPHome
+        run: pip install --upgrade esphome
+      - name: Compile example firmware (ESP-IDF)
+        run: esphome compile examples/basic.yaml
